@@ -36,9 +36,9 @@ router.post("/send-mail", async (req: Request, res: Response) => {
       });
     }
 
-    const { email, subject, content } = req.body;
+    const { email, subject, content, delay } = req.body;
 
-    if (!email || !subject || !content) {
+    if (!email || !subject || !content || !delay) {
       return res.status(400).json({
         success: false,
         message: "Bad request",
@@ -54,7 +54,9 @@ router.post("/send-mail", async (req: Request, res: Response) => {
     }
 
     // đưa vô queue
-    const job = await emailQueue.add("send-email", req.body);
+    const job = await emailQueue.add("send-email", req.body, {
+      delay,
+    });
     const status = await job.getState();
     return res.status(202).json({
       jobId: job.id,
@@ -67,6 +69,52 @@ router.post("/send-mail", async (req: Request, res: Response) => {
       message: "Internal Server Error",
     });
   }
+});
+
+router.get("/job/:jobId", async (req, res) => {
+  const job = await emailQueue.getJob(req.params.jobId);
+
+  if (!job) {
+    return res.status(404).json({
+      message: "Job not found",
+    });
+  }
+
+  const state = await job.getState();
+
+  return res.json({
+    jobId: job.id,
+    status: state,
+    result: job.returnvalue,
+    failedReason: job.failedReason,
+  });
+});
+
+router.delete("/job/:id", async (req, res) => {
+  const job = await emailQueue.getJob(req.params.id);
+
+  const jobStatus = await job?.getState();
+
+  if (jobStatus === "completed") {
+    return res.status(400).json({
+      success: false,
+      message: "Message has been sent, Can't cancelled",
+    });
+  }
+
+  if (!job) {
+    return res.status(404).json({
+      success: false,
+      message: "Job not found",
+    });
+  }
+
+  emailQueue.remove(req.params.id);
+
+  return res.status(200).json({
+    success: true,
+    message: "Cancelled sent message",
+  });
 });
 
 export default router;
