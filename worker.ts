@@ -16,7 +16,7 @@ const transporter = nodemailer.createTransport({
   port: 587,
   secure: false,
   pool: true,
-  maxConnections: 20,
+  maxConnections: 10,
   maxMessages: 100,
   auth: {
     user: testAccount.user,
@@ -28,18 +28,6 @@ const worker = new Worker(
   "email-queue",
   async (job: Job) => {
     const { email, subject, content } = job.data;
-
-    const attempt = job.attemptsMade + 1;
-
-    // Cố tình thất bại 2 lần đầu
-    if (attempt <= 2) {
-      console.log(`[Worker] Simulating error at attempt ${attempt}`);
-
-      throw new Error("SIMULATED_SMTP_ERROR");
-    }
-
-    // Lần thứ 3 mới gửi email thật
-    console.log("[Worker] Sending real email...");
 
     // Gửi email
     const info = await transporter.sendMail({
@@ -62,10 +50,10 @@ const worker = new Worker(
   },
   {
     connection,
-    concurrency: 20, // Gửi song song tối đa 5 email cùng lúc
+    concurrency: 10, // Gửi song song tối đa 10 email cùng lúc
     limiter: {
       max: 10, // Tối đa 10 email
-      duration: 1000, // trong mỗi 1 giây (tránh bị khóa do bắn quá nhanh)
+      duration: 60000, // trong mỗi 1 giây (tránh bị khóa do bắn quá nhanh)
     },
   },
 );

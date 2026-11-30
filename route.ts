@@ -72,17 +72,16 @@ router.post("/send-mail-bulk", async (req: Request, res: Response) => {
       opts: {
         attempts: 3,
         backoff: {
-          type: "exponential",
-          delay: 2000,
+          type: "fixed",
+          delay: 1000,
         },
-        delay: 5000,
         removeOnComplete: true,
         removeOnFail: false,
       },
     }));
 
     // TODO: Thêm job vào BullMQ queue tại đây
-    emailQueue.addBulk(payload);
+    await emailQueue.addBulk(payload);
 
     return res.status(200).json({
       success: true,
