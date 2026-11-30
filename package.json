@@ -9,7 +9,8 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "nodemon --exec node server.ts",
-    "worker": "nodemon --exec node worker.ts"
+    "worker": "nodemon --exec node worker.ts",
+    "worker:multiple": "concurrently \"npm run worker\" \"npm run worker\""
   },
   "dependencies": {
     "bullmq": "^6.7.10",
