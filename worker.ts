@@ -8,55 +8,72 @@ const rawClient = createClient({
 
 export const connection = createNodeRedisClient(rawClient);
 
+const testAccount = await nodemailer.createTestAccount();
+
 const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
+  // Cấu hình Mailpit / MailHog chạy dưới local (không cần mạng, không lo ban)
+  host: "smtp.ethereal.email",
   port: 587,
-  secure: false, // use STARTTLS (upgrade connection to TLS after connecting)
+  secure: false,
+  pool: true,
+  maxConnections: 20,
+  maxMessages: 100,
   auth: {
-    user: "talinhdat03@gmail.com",
-    pass: "nkmc kzzo mush rxxn",
+    user: testAccount.user,
+    pass: testAccount.pass,
   },
 });
 
-const order = true;
 const worker = new Worker(
   "email-queue",
   async (job: Job) => {
-    try {
-      const { email, subject, content } = job.data;
+    const { email, subject, content } = job.data;
 
-      if (!order) {
-        throw new Error("You don't purchase any order");
-      }
+    const attempt = job.attemptsMade + 1;
 
-      const info = await transporter.sendMail({
-        from: "talinhdat03@gmail.com",
-        to: email,
-        subject,
-        text: content,
-      });
+    // Cố tình thất bại 2 lần đầu
+    if (attempt <= 2) {
+      console.log(`[Worker] Simulating error at attempt ${attempt}`);
 
-      console.log(`Message sent to: ${email}`);
-
-      return {
-        success: true,
-        messageId: info.messageId,
-      };
-    } catch (err) {
-      console.error("Error while sending mail:", err);
-
-      throw err;
+      throw new Error("SIMULATED_SMTP_ERROR");
     }
+
+    // Lần thứ 3 mới gửi email thật
+    console.log("[Worker] Sending real email...");
+
+    // Gửi email
+    const info = await transporter.sendMail({
+      from: '"Test App" <test@example.com>',
+      to: email,
+      subject,
+      text: content,
+    });
+
+    console.log(
+      `job - ${job.id}\nXem email tại đây:`,
+      nodemailer.getTestMessageUrl(info),
+    );
+
+    // Trả về messageId để Queue lưu lại kết quả thành công cho job này
+    return {
+      messageId: info.messageId,
+      recipient: email,
+    };
   },
   {
     connection,
+    concurrency: 20, // Gửi song song tối đa 5 email cùng lúc
+    limiter: {
+      max: 10, // Tối đa 10 email
+      duration: 1000, // trong mỗi 1 giây (tránh bị khóa do bắn quá nhanh)
+    },
   },
 );
 
-worker.on("completed", async (job: Job) => {
-  console.log(`Job ${job.id} completed`);
-  console.log("Do something in database succeed");
-});
+// worker.on("completed", async (job: Job) => {
+//   console.log(`Job ${job.id} completed`);
+//   console.log("Do something in database succeed");
+// });
 
 worker.on("failed", (job: Job | undefined, error: Error, prev: string) => {
   console.log(`Job ${job?.id} failed:`, error.message);
