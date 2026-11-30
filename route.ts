@@ -36,7 +36,7 @@ router.post("/send-mail", async (req: Request, res: Response) => {
       });
     }
 
-    const { email, subject, content } = req.body;
+    const { email, subject, content, priority } = req.body;
 
     if (!email || !subject || !content) {
       return res.status(400).json({
@@ -54,7 +54,9 @@ router.post("/send-mail", async (req: Request, res: Response) => {
     }
 
     // đưa vô queue
-    const job = await emailQueue.add("send-email", req.body);
+    const job = await emailQueue.add("send-email", req.body, {
+      priority,
+    });
     const status = await job.getState();
     return res.status(202).json({
       jobId: job.id,
